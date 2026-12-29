@@ -10,8 +10,11 @@ const $ = (id) => document.getElementById(id);
 
 let currentHost = null;   // host of the active tab (null on chrome:// pages etc.)
 let currentUrl = null;
+let currentTitle = "";    // title of the active tab, used to prefill new notes
 let editing = null;       // { entry, isNew, dirty, saving } while the editor is open
 let saveTimer = null;
+let notes = [];           // what the list view shows, before searching
+let deleted = null;       // the last deleted note, while it can be undone
 
 function hostOf(url) {
   try {
@@ -37,6 +40,49 @@ function formatDate(ts) {
 
 // The url is prefilled on new entries, so it doesn't count as typed content.
 const isEmpty = (e) => ["title", "episode", "time"].every((f) => !(e[f] || "").trim());
+
+// "(2) The Sopranos S4E1 | WMovies" on wmovies.cc -> "The Sopranos S4E1"
+function cleanTitle(title, host) {
+  const plain = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const t = (title || "").replace(/^\(\d+\+?\)\s*/, "").trim();
+  const m = t.match(/^(.+)\s[-–—|·]\s(.+?)$/);
+  if (!m) return t;
+  const site = plain(m[2]);
+  const isSite = site && (plain(host) === site || host.split(".").some((part) => plain(part) === site));
+  return isSite ? m[1].trim() : t;
+}
+
+// Change the episode or page number: "S4E01" -> "S4E02", "3/10" -> "4/10".
+// Returns null if there is no number to change or it would drop below 0.
+function stepProgress(text, delta) {
+  const re = /\d+(?=\s*(?:\/|of)\s*\d+\D*$)|\d+(?=\D*$)/i;
+  const m = (text || "").match(re);
+  if (!m || Number(m[0]) + delta < 0) return null;
+  return text.replace(re, (n) => String(Number(n) + delta).padStart(n.length, "0"));
+}
+
+// "S4E12" -> "S5E01", "4x12" -> "5x01". Returns null without a season and episode.
+function nextSeason(text) {
+  const re = /(\d+)(\s*x\s*|[\s,.:-]*e(?:p(?:isode)?)?\.?\s*)(\d+)/i;
+  if (!re.test(text || "")) return null;
+  return text.replace(re, (_, season, sep, episode) =>
+    String(Number(season) + 1).padStart(season.length, "0") + sep + "1".padStart(episode.length, "0"));
+}
+
+// Shift "mm:ss" or "h:mm:ss" by a number of seconds, keeping its format. An
+// empty time counts as 0. Returns null if it can't be read or is already at 0.
+function stepTime(text, delta) {
+  const m = ((text || "").trim() || "00:00").match(/^(?:(\d+):)?(\d+):([0-5]\d)$/);
+  if (!m || (m[1] && Number(m[2]) > 59)) return null;
+  const old = Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+  if (old === 0 && delta < 0) return null;
+  const total = Math.max(0, old + delta);
+  const pad = (n, length = 2) => String(n).padStart(length, "0");
+  const minutes = Math.floor(total / 60);
+  // Times like "75:00" stay in minutes; "59:30" + 1m becomes "1:00:30".
+  if (!m[1] && (total < 3600 || old >= 3600)) return `${pad(minutes, m[2].length)}:${pad(total % 60)}`;
+  return `${pad(Math.floor(minutes / 60), m[1]?.length || 1)}:${pad(minutes % 60)}:${pad(total % 60)}`;
+}
 
 function normalizeUrl(url) {
   const s = (url || "").trim();
@@ -133,8 +179,18 @@ async function showList() {
   $("editView").classList.add("hidden");
   $("listView").classList.remove("hidden");
 
+  notes = await loadNotes();
+  renderList();
+}
+
+function renderList() {
+  const query = $("search").value.trim().toLowerCase();
+  const matches = notes.filter((e) =>
+    [e.title, e.host].some((s) => (s || "").toLowerCase().includes(query)));
+  $("search").classList.toggle("hidden", notes.length === 0);
+
   const groups = new Map();
-  for (const note of await loadNotes()) {
+  for (const note of matches) {
     if (!groups.has(note.host)) groups.set(note.host, []);
     groups.get(note.host).push(note);
   }
@@ -146,6 +202,10 @@ async function showList() {
   const hosts = [...groups.keys()]
     .sort((a, b) => (a === currentHost ? -1 : b === currentHost ? 1 : latest(b) - latest(a)));
 
+  if (notes.length > 0 && hosts.length === 0) {
+    list.innerHTML = '<p class="muted empty">No notes match your search.</p>';
+    return;
+  }
   if (hosts.length === 0) {
     list.innerHTML = '<p class="muted empty">No notes yet. Press <b>+ Add</b> on a site you\'re watching.</p>';
     return;
@@ -154,6 +214,10 @@ async function showList() {
   for (const host of hosts) {
     const section = document.createElement("div");
     section.className = "group";
+    const heading = document.createElement("h2");
+    heading.className = "group-title";
+    heading.textContent = host || "Other";
+    section.appendChild(heading);
     const entries = groups.get(host).sort((a, b) => (b.updated || 0) - (a.updated || 0));
     for (const e of entries) {
       const item = document.createElement("div");
@@ -181,6 +245,7 @@ async function showList() {
       const edit = document.createElement("button");
       edit.className = "ghost icon";
       edit.title = "Edit";
+      edit.setAttribute("aria-label", "Edit " + (e.title || "Untitled"));
       edit.textContent = "✎";
       edit.addEventListener("click", () => openEditor(e));
 
@@ -191,15 +256,38 @@ async function showList() {
   }
 }
 
+$("search").addEventListener("input", renderList);
+$("search").addEventListener("keydown", (ev) => {
+  if (ev.key !== "Escape" || !$("search").value) return;
+  ev.preventDefault(); // clear the search instead of closing the popup
+  $("search").value = "";
+  renderList();
+});
+
+function setDeleted(note) {
+  deleted = note;
+  $("undoText").textContent = note ? `Deleted ${note.title || "Untitled"}` : "";
+  $("undoBar").classList.toggle("hidden", !note);
+}
+
+$("undo").addEventListener("click", async () => {
+  if (!deleted || !(await saveNote(deleted))) return;
+  setDeleted(null);
+  await showList();
+  $("search").focus();
+});
+
 // ---------- Editor view ----------
 
 function openEditor(entry, isNew = false) {
   editing = { entry, isNew, dirty: false, saving: Promise.resolve(true) };
+  setDeleted(null);
 
   $("listView").classList.add("hidden");
   $("editView").classList.remove("hidden");
   for (const f of FIELDS) $("f-" + f).value = entry[f] || "";
   checkUrl();
+  checkSteps();
   $("f-title").focus();
 }
 
@@ -231,6 +319,27 @@ function save() {
   return session ? session.saving : Promise.resolve(true);
 }
 
+// The buttons under Progress and Time. Each returns the field's new value, or
+// null if it doesn't apply to the current one (the button is then disabled).
+const STEPS = {
+  prev: ["episode", (v) => stepProgress(v, -1)],
+  next: ["episode", (v) => stepProgress(v, 1)],
+  nextSeason: ["episode", nextSeason],
+  timeBack: ["time", (v) => stepTime(v, -60)],
+  timeForward: ["time", (v) => stepTime(v, 60)],
+  timeForward10: ["time", (v) => stepTime(v, 600)],
+  timeClear: ["time", (v) => (v ? "" : null)]
+};
+
+function checkSteps() {
+  for (const [id, [field, step]] of Object.entries(STEPS)) {
+    const disabled = step(editing.entry[field]) === null;
+    // Disabling the focused button would drop keyboard focus.
+    if (disabled && document.activeElement === $(id)) $("f-" + field).focus();
+    $(id).disabled = disabled;
+  }
+}
+
 function checkUrl() {
   const { url } = editing.entry;
   $("urlError").textContent = url && !hostOf(url) ? "Enter a valid http:// or https:// address." : "";
@@ -257,6 +366,21 @@ $("f-url").addEventListener("change", () => {
   save();
 });
 
+$("f-episode").addEventListener("input", checkSteps);
+$("f-time").addEventListener("input", checkSteps);
+for (const [id, [field, step]] of Object.entries(STEPS)) {
+  $(id).addEventListener("click", () => {
+    const { entry } = editing;
+    entry[field] = step(entry[field]);
+    if (field === "episode") entry.time = ""; // it belongs to the other episode
+    $("f-episode").value = entry.episode || "";
+    $("f-time").value = entry.time || "";
+    checkSteps();
+    touch();
+    scheduleSave();
+  });
+}
+
 $("relink").addEventListener("click", async () => {
   editing.entry.url = currentUrl;
   $("f-url").value = currentUrl || "";
@@ -269,11 +393,22 @@ $("delete").addEventListener("click", () => {
   const name = editing.entry.title || "this entry";
   $("confirmText").textContent = `Delete ${name}?`;
   $("confirm").classList.remove("hidden");
+  $("editView").inert = true; // keep focus inside the dialog
   $("confirmNo").focus();
 });
-$("confirmNo").addEventListener("click", () => $("confirm").classList.add("hidden"));
-$("confirmYes").addEventListener("click", async () => {
+function closeConfirm() {
   $("confirm").classList.add("hidden");
+  $("editView").inert = false;
+  $("delete").focus();
+}
+$("confirmNo").addEventListener("click", closeConfirm);
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Escape" || $("confirm").classList.contains("hidden")) return;
+  ev.preventDefault(); // cancel the dialog instead of closing the popup
+  closeConfirm();
+});
+$("confirmYes").addEventListener("click", async () => {
+  closeConfirm();
   clearTimeout(saveTimer);
   saveTimer = null;
   const { dirty } = editing;
@@ -282,8 +417,11 @@ $("confirmYes").addEventListener("click", async () => {
     editing.dirty = dirty;
     return;
   }
+  const { entry } = editing;
   editing = null;
-  showList();
+  await showList();
+  setDeleted(entry);
+  $("undo").focus();
 });
 
 $("back").addEventListener("click", async () => {
@@ -294,14 +432,19 @@ $("back").addEventListener("click", async () => {
 });
 
 $("add").addEventListener("click", () => {
-  // Not stored until it has a title, progress or time (see save).
+  $("search").value = "";
+  const title = cleanTitle(currentTitle, currentHost);
   openEditor({
     id: crypto.randomUUID(),
     host: currentHost,
-    title: "", episode: "", time: "",
+    title, episode: "", time: "",
     url: currentUrl,
     updated: Date.now()
   }, true);
+  // A prefilled title is enough to keep the note; without any text it's
+  // discarded (see save). Selected, so typing replaces it.
+  editing.dirty = true;
+  $("f-title").select();
 });
 
 // Store pending edits if the popup closes mid-typing.
@@ -311,6 +454,7 @@ window.addEventListener("pagehide", save);
 (async function init() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   currentUrl = tab?.url || null;
+  currentTitle = tab?.title || "";
   currentHost = currentUrl ? hostOf(currentUrl) : null;
 
   if (!currentHost) {
@@ -320,13 +464,13 @@ window.addEventListener("pagehide", save);
 
   await migrate();
 
-  // If this site is already bookmarked, jump straight to its editor: prefer the
-  // entry with the same URL, otherwise the most recently updated one for the site.
+  // Jump straight to the editor if it's clear which note is meant: the one for
+  // this exact page, or the only one for this site. Otherwise show the list.
   if (currentHost) {
     const entries = (await loadNotes()).filter((e) => e.host === currentHost);
     const sameUrl = (a, b) => !!a && !!b && a.split("#")[0] === b.split("#")[0];
     const match = entries.find((e) => sameUrl(e.url, currentUrl))
-      || [...entries].sort((a, b) => (b.updated || 0) - (a.updated || 0))[0];
+      || (entries.length === 1 ? entries[0] : null);
     if (match) return openEditor(match);
   }
   showList();

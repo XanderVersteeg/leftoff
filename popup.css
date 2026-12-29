@@ -95,6 +95,16 @@ button.danger { color: var(--danger); }
 #urlError:not(:empty) { margin-top: 4px; }
 footer { position: sticky; bottom: 0; background: var(--bg); }
 #status:not(:empty) { display: block; padding: 6px 0; }
+#search { margin-bottom: 8px; }
+.field { flex: 1; min-width: 0; }
+.steps { display: flex; gap: 3px; margin-top: 4px; }
+.steps button { flex: 1 1 0; padding: 2px 0; font-size: 11px; white-space: nowrap; }
+.steps button.wide { flex-grow: 2; }
+.steps button:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
+.group-title { margin: 10px 0 4px; font-size: 11px; font-weight: 600; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group:first-child .group-title { margin-top: 0; }
+.undo { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; }
+.undo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-title { font-size: 14px; }
 .host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.small { width: auto; padding: 5px 12px; }

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Leftoff",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Quick per-site notes to remember where you left off in any show, film or book.",
   "action": {
     "default_popup": "popup.html",

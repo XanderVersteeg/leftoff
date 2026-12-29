@@ -31,13 +31,13 @@ Ordered by priority. Ticked items are done; their "Problem" text describes the o
 
 ## 3. Usability
 
-- [ ] **Don't open the wrong note automatically.** On a site with several shows, Leftoff opens the most recently edited note even if it's for a different show. Open the editor only on an exact URL match or when the site has one note; otherwise show the list.
-- [ ] **Show site names in the list.** Notes are grouped by site, but the groups have no headings.
-- [ ] **Add search** by title and site.
-- [ ] **Prefill the title** from the page's tab title when adding a note.
-- [ ] **Add a "+1" button** for the next episode or page, which also clears the time.
-- [ ] **Add undo after deleting** a note.
-- [ ] **Improve keyboard and screen reader support.** Let Escape cancel the delete dialog instead of closing the popup, keep focus inside the dialog, and give each ✎ button a label that includes the note's title.
+- [x] **Don't open the wrong note automatically.** On a site with several shows, Leftoff opens the most recently edited note even if it's for a different show. Open the editor only on an exact URL match or when the site has one note; otherwise show the list.
+- [x] **Show site names in the list.** Notes are grouped by site, but the groups have no headings.
+- [x] **Add search** by title and site.
+- [x] **Prefill the title** from the page's tab title when adding a note.
+- [x] **Add a "+1" button** for the next episode or page, which also clears the time.
+- [x] **Add undo after deleting** a note.
+- [x] **Improve keyboard and screen reader support.** Let Escape cancel the delete dialog instead of closing the popup, keep focus inside the dialog, and give each ✎ button a label that includes the note's title.
 
 ## 4. New features
 
