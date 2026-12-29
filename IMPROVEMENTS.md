@@ -47,9 +47,9 @@ Ordered by priority. Ticked items are done; their "Problem" text describes the o
 
 ## 5. Project upkeep
 
-- [ ] **Add tests** for saving, moving, deleting and migrating notes.
+- [x] **Add tests** for saving, moving, deleting and migrating notes.
 - [x] **Run the migration once** instead of every time the popup opens. Now only runs while notes in the old format exist.
-- [ ] **Remove unused CSS**, such as `.site`, `.updated`, `.link-line`, `.hint` and the `textarea` rules.
-- [ ] **Use one set of names.** The popup says "Bookmarks", a code comment says "Site Notes", and the extension is called Leftoff.
-- [ ] **Correct the README's privacy line.** It says nothing is sent to any server, but browser sync stores notes on the browser vendor's servers when it's turned on.
-- [ ] **Add a license and a GitHub description**, since the repository is public.
+- [x] **Remove unused CSS**, such as `.site`, `.updated`, `.link-line`, `.hint` and the `textarea` rules.
+- [x] **Use one set of names.** The popup says "Bookmarks", a code comment says "Site Notes", and the extension is called Leftoff.
+- [x] **Correct the README's privacy line.** It says nothing is sent to any server, but browser sync stores notes on the browser vendor's servers when it's turned on.
+- [x] **Add a license and a GitHub description**, since the repository is public.

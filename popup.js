@@ -390,7 +390,7 @@ $("relink").addEventListener("click", async () => {
 });
 
 $("delete").addEventListener("click", () => {
-  const name = editing.entry.title || "this entry";
+  const name = editing.entry.title || "this note";
   $("confirmText").textContent = `Delete ${name}?`;
   $("confirm").classList.remove("hidden");
   $("editView").inert = true; // keep focus inside the dialog

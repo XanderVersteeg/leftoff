@@ -72,4 +72,16 @@ Notes are stored with `chrome.storage.sync`, so they follow you across devices w
 | `scripting` | Read the video's current time, only when you press the clock button. |
 | Access to all sites (optional) | Read the time from players embedded from another site. Only asked for when you need it, and you can take it back under **Details** > **Site access** at `chrome://extensions`. |
 
-Nothing is sent to any server.
+Leftoff has no server of its own and doesn't send your notes anywhere. If sync is turned on in your browser, the browser itself stores them on its maker's servers to keep your devices up to date.
+
+## Development
+
+There is nothing to build. Run the tests with [Node.js](https://nodejs.org) 20 or newer:
+
+```
+node --test
+```
+
+## License
+
+[MIT](LICENSE)
