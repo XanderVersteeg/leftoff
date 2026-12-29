@@ -91,7 +91,10 @@ button.danger { color: var(--danger); }
 .confirm-actions { display: flex; gap: 6px; justify-content: center; margin-top: 8px; }
 .confirm-actions button { padding: 3px 10px; }
 #relink { display: flex; align-items: center; padding: 6px; }
-footer { position: fixed; right: 12px; bottom: 4px; font-size: 11px; pointer-events: none; }
+.error { color: var(--danger); font-size: 11px; overflow-wrap: anywhere; }
+#urlError:not(:empty) { margin-top: 4px; }
+footer { position: sticky; bottom: 0; background: var(--bg); }
+#status:not(:empty) { display: block; padding: 6px 0; }
 .app-title { font-size: 14px; }
 .host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.small { width: auto; padding: 5px 12px; }

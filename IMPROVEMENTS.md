@@ -19,13 +19,13 @@ Ordered by priority. Ticked items are done; their "Problem" text describes the o
 
 ## 2. Other bugs
 
-- [ ] **Empty "Untitled" notes get saved** (reproduced)
+- [x] **Empty "Untitled" notes get saved** (reproduced)
   - Problem: pressing **+ Add**, then **Update URL**, then closing the popup saves an empty note.
   - Fix: don't store a new note until it has a title, progress or time.
-- [ ] **Addresses with a port aren't recognised** (reproduced)
+- [x] **Addresses with a port aren't recognised** (reproduced)
   - Problem: `example.com:8080/x` typed without `https://` is treated as having a scheme called `example.com:`, so the note isn't filed under that site and its link won't open properly.
   - Fix: only accept `http://` and `https://` as existing schemes, and show a message for anything else.
-- [ ] **Save errors are easy to miss**
+- [x] **Save errors are easy to miss**
   - Problem: "Save failed" disappears after 1.5 seconds.
   - Fix: keep errors visible until the next successful save.
 

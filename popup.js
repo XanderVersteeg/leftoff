@@ -23,9 +23,9 @@ function hostOf(url) {
   }
 }
 
+// Errors stay visible until the next successful save or delete.
 function setStatus(text) {
   $("status").textContent = text;
-  if (text) setTimeout(() => { if ($("status").textContent === text) $("status").textContent = ""; }, 1500);
 }
 
 function formatDate(ts) {
@@ -41,7 +41,9 @@ const isEmpty = (e) => ["title", "episode", "time"].every((f) => !(e[f] || "").t
 function normalizeUrl(url) {
   const s = (url || "").trim();
   if (!s) return "";
-  return /^[a-z][a-z0-9+.-]*:/i.test(s) ? s : "https://" + s;
+  // "example.com:8080" is a host with a port, not a scheme.
+  const hasScheme = /^[a-z][a-z0-9+.-]*:(?!\d+([/?#]|$))/i.test(s);
+  return hasScheme ? s : "https://" + s;
 }
 
 // A note belongs to the site its url points to; the stored host is only a
@@ -79,6 +81,7 @@ async function loadNotes() {
 async function saveNote(note) {
   try {
     await chrome.storage.sync.set({ [PREFIX + note.id]: note });
+    setStatus("");
     return true;
   } catch (e) {
     setStatus("Save failed: " + e.message);
@@ -95,6 +98,7 @@ async function deleteNote(id) {
       if (rest.length < entries.length) await chrome.storage.sync.set({ [key]: rest });
     }
     await chrome.storage.sync.remove(PREFIX + id);
+    setStatus("");
     return true;
   } catch (e) {
     setStatus("Delete failed: " + e.message);
@@ -155,9 +159,10 @@ async function showList() {
       const item = document.createElement("div");
       item.className = "item";
 
-      const main = document.createElement(e.url ? "a" : "div");
+      const linkable = !!hostOf(e.url); // only http(s) links can be opened
+      const main = document.createElement(linkable ? "a" : "div");
       main.className = "item-main";
-      if (e.url) {
+      if (linkable) {
         main.href = e.url;
         main.title = "Open " + e.url;
         main.addEventListener("click", (ev) => {
@@ -194,6 +199,7 @@ function openEditor(entry, isNew = false) {
   $("listView").classList.add("hidden");
   $("editView").classList.remove("hidden");
   for (const f of FIELDS) $("f-" + f).value = entry[f] || "";
+  checkUrl();
   $("f-title").focus();
 }
 
@@ -215,7 +221,9 @@ function save() {
   const session = editing;
   if (session?.dirty) {
     session.dirty = false;
-    session.saving = saveNote(session.entry).then((ok) => {
+    // A new note without any text isn't kept, even if it was stored while typing.
+    const discard = session.isNew && isEmpty(session.entry);
+    session.saving = (discard ? deleteNote(session.entry.id) : saveNote(session.entry)).then((ok) => {
       if (!ok) session.dirty = true; // retry on the next save
       return ok;
     });
@@ -223,10 +231,16 @@ function save() {
   return session ? session.saving : Promise.resolve(true);
 }
 
+function checkUrl() {
+  const { url } = editing.entry;
+  $("urlError").textContent = url && !hostOf(url) ? "Enter a valid http:// or https:// address." : "";
+}
+
 // Once the url is finished, tidy it and file the note under its site.
 function finishUrl() {
   Object.assign(editing.entry, withSite(editing.entry));
   $("f-url").value = editing.entry.url;
+  checkUrl();
 }
 
 for (const f of FIELDS) {
@@ -236,6 +250,7 @@ for (const f of FIELDS) {
     scheduleSave();
   });
 }
+$("f-url").addEventListener("input", () => { $("urlError").textContent = ""; });
 // Leaving the url field (or pressing Enter) finalises it.
 $("f-url").addEventListener("change", () => {
   finishUrl();
@@ -272,21 +287,14 @@ $("confirmYes").addEventListener("click", async () => {
 });
 
 $("back").addEventListener("click", async () => {
-  if (editing.isNew && isEmpty(editing.entry)) {
-    // A new entry left completely empty is discarded rather than saved.
-    clearTimeout(saveTimer);
-    saveTimer = null;
-    if (!(await deleteNote(editing.entry.id))) return;
-  } else {
-    finishUrl();
-    if (!(await save())) return; // keep the text on screen if it isn't stored
-  }
+  finishUrl();
+  if (!(await save())) return; // keep the text on screen if it isn't stored
   editing = null;
   showList();
 });
 
 $("add").addEventListener("click", () => {
-  // Not saved until something is typed; Back discards it if left empty.
+  // Not stored until it has a title, progress or time (see save).
   openEditor({
     id: crypto.randomUUID(),
     host: currentHost,
@@ -296,12 +304,9 @@ $("add").addEventListener("click", () => {
   }, true);
 });
 
-// Store pending edits if the popup closes mid-typing (except empty new entries).
-function saveOnClose() {
-  if (editing && !(editing.isNew && isEmpty(editing.entry))) save();
-}
-window.addEventListener("blur", saveOnClose);
-window.addEventListener("pagehide", saveOnClose);
+// Store pending edits if the popup closes mid-typing.
+window.addEventListener("blur", save);
+window.addEventListener("pagehide", save);
 
 (async function init() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
