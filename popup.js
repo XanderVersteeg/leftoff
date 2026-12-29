@@ -1,13 +1,16 @@
-// Site Notes — per-website episode/timestamp notes.
-// Storage: chrome.storage.sync, one key per site: "site:<hostname>" -> [{id, title, episode, time, url, updated}]
+// Leftoff — per-website episode/timestamp notes.
+// Storage: chrome.storage.sync, one key per note:
+//   "note:<id>" -> {id, host, title, episode, time, url, updated}
+// Older versions kept one array per site under "site:<hostname>"; see migrate().
 
-const PREFIX = "site:";
+const PREFIX = "note:";
+const LEGACY_PREFIX = "site:";
 const FIELDS = ["title", "episode", "time", "url"];
 const $ = (id) => document.getElementById(id);
 
 let currentHost = null;   // host of the active tab (null on chrome:// pages etc.)
 let currentUrl = null;
-let editing = null;       // { host, entries, entry } while the editor is open
+let editing = null;       // { entry, isNew, dirty, saving } while the editor is open
 let saveTimer = null;
 
 function hostOf(url) {
@@ -35,19 +38,88 @@ function formatDate(ts) {
 // The url is prefilled on new entries, so it doesn't count as typed content.
 const isEmpty = (e) => ["title", "episode", "time"].every((f) => !(e[f] || "").trim());
 
-async function getSite(host) {
-  const key = PREFIX + host;
-  const data = await chrome.storage.sync.get(key);
-  return data[key] || [];
+function normalizeUrl(url) {
+  const s = (url || "").trim();
+  if (!s) return "";
+  return /^[a-z][a-z0-9+.-]*:/i.test(s) ? s : "https://" + s;
 }
 
-async function putSite(host, entries) {
-  const key = PREFIX + host;
+// A note belongs to the site its url points to; the stored host is only a
+// fallback for notes without a usable url.
+function withSite(note) {
+  const url = normalizeUrl(note.url);
+  return { ...note, url, host: hostOf(url) || note.host };
+}
+
+// Notes still in the old per-site format, keyed by id.
+function legacyNotes(all, key) {
+  const host = key.slice(LEGACY_PREFIX.length);
+  return all[key].map((e, i) => ({ ...e, id: e.id || `${host}-${i}`, host }));
+}
+const legacyKeys = (all) => Object.keys(all).filter((k) => k.startsWith(LEGACY_PREFIX));
+const isNewer = (a, b) => !b || (a.updated || 0) > (b.updated || 0);
+
+async function loadNotes() {
+  const all = await chrome.storage.sync.get(null);
+  const notes = new Map();
+  for (const key of Object.keys(all)) {
+    if (key.startsWith(PREFIX)) notes.set(all[key].id, all[key]);
+  }
+  // Only present if migrating them failed; they must stay visible.
+  for (const key of legacyKeys(all)) {
+    for (const e of legacyNotes(all, key)) {
+      if (isNewer(e, notes.get(e.id))) notes.set(e.id, e);
+    }
+  }
+  return [...notes.values()].map(withSite);
+}
+
+// Both return whether the change was stored, so callers never discard a note
+// (or the text in the editor) on the strength of a failed write.
+async function saveNote(note) {
   try {
-    if (entries.length === 0) await chrome.storage.sync.remove(key);
-    else await chrome.storage.sync.set({ [key]: entries });
+    await chrome.storage.sync.set({ [PREFIX + note.id]: note });
+    return true;
   } catch (e) {
     setStatus("Save failed: " + e.message);
+    return false;
+  }
+}
+
+async function deleteNote(id) {
+  try {
+    const all = await chrome.storage.sync.get(null);
+    for (const key of legacyKeys(all)) {
+      const entries = legacyNotes(all, key);
+      const rest = entries.filter((e) => e.id !== id);
+      if (rest.length < entries.length) await chrome.storage.sync.set({ [key]: rest });
+    }
+    await chrome.storage.sync.remove(PREFIX + id);
+    return true;
+  } catch (e) {
+    setStatus("Delete failed: " + e.message);
+    return false;
+  }
+}
+
+// Convert per-site arrays to one key per note. The old copy is removed only
+// after the new ones are stored, so a failure at any point loses nothing and
+// the next open tries again.
+async function migrate() {
+  const all = await chrome.storage.sync.get(null);
+  for (const key of legacyKeys(all)) {
+    const items = {};
+    for (const e of legacyNotes(all, key)) {
+      const k = PREFIX + e.id;
+      if (isNewer(e, items[k] || all[k])) items[k] = withSite(e);
+    }
+    try {
+      if (Object.keys(items).length) await chrome.storage.sync.set(items);
+      Object.assign(all, items);
+      await chrome.storage.sync.remove(key);
+    } catch (e) {
+      setStatus("Could not update stored notes: " + e.message);
+    }
   }
 }
 
@@ -57,15 +129,17 @@ async function showList() {
   $("editView").classList.add("hidden");
   $("listView").classList.remove("hidden");
 
-  const all = await chrome.storage.sync.get(null);
+  const groups = new Map();
+  for (const note of await loadNotes()) {
+    if (!groups.has(note.host)) groups.set(note.host, []);
+    groups.get(note.host).push(note);
+  }
   const list = $("list");
   list.innerHTML = "";
 
   // Current site first, then the rest by most recently updated.
-  const latest = (h) => Math.max(0, ...all[PREFIX + h].map((e) => e.updated || 0));
-  const hosts = Object.keys(all)
-    .filter((k) => k.startsWith(PREFIX))
-    .map((k) => k.slice(PREFIX.length))
+  const latest = (h) => Math.max(0, ...groups.get(h).map((e) => e.updated || 0));
+  const hosts = [...groups.keys()]
     .sort((a, b) => (a === currentHost ? -1 : b === currentHost ? 1 : latest(b) - latest(a)));
 
   if (hosts.length === 0) {
@@ -76,7 +150,7 @@ async function showList() {
   for (const host of hosts) {
     const section = document.createElement("div");
     section.className = "group";
-    const entries = [...all[PREFIX + host]].sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    const entries = groups.get(host).sort((a, b) => (b.updated || 0) - (a.updated || 0));
     for (const e of entries) {
       const item = document.createElement("div");
       item.className = "item";
@@ -103,7 +177,7 @@ async function showList() {
       edit.className = "ghost icon";
       edit.title = "Edit";
       edit.textContent = "✎";
-      edit.addEventListener("click", () => openEditor(host, e.id));
+      edit.addEventListener("click", () => openEditor(e));
 
       item.append(main, edit);
       section.appendChild(item);
@@ -114,11 +188,8 @@ async function showList() {
 
 // ---------- Editor view ----------
 
-async function openEditor(host, id) {
-  const entries = await getSite(host);
-  const entry = entries.find((e) => e.id === id);
-  if (!entry) return showList();
-  editing = { host, entries, entry };
+function openEditor(entry, isNew = false) {
+  editing = { entry, isNew, dirty: false, saving: Promise.resolve(true) };
 
   $("listView").classList.add("hidden");
   $("editView").classList.remove("hidden");
@@ -128,68 +199,34 @@ async function openEditor(host, id) {
 
 function touch() {
   editing.entry.updated = Date.now();
+  editing.dirty = true;
 }
 
 function scheduleSave() {
   clearTimeout(saveTimer);
-  // Debounced saves keep the entry where it is; it only moves to another site
-  // once editing is done (see relocate), so half-typed URLs don't file it wrongly.
-  saveTimer = setTimeout(() => flush(false), 300);
+  saveTimer = setTimeout(save, 300);
 }
 
-// Entries are filed under the host of their url, so a url edited to another
-// site has to move to that site's list to behave like a bookmark created there.
-function normalizeUrl(url) {
-  const s = (url || "").trim();
-  if (!s) return "";
-  return /^[a-z][a-z0-9+.-]*:/i.test(s) ? s : "https://" + s;
-}
-
-async function relocate() {
-  const { host, entries, entry } = editing;
-  entry.url = normalizeUrl(entry.url);
-  $("f-url").value = entry.url;
-  const newHost = hostOf(entry.url);
-  if (!newHost || newHost === host || !entries.includes(entry)) return;
-
-  await putSite(host, entries.filter((e) => e !== entry));
-  const target = await getSite(newHost);
-  target.unshift(entry);
-  editing = { host: newHost, entries: target, entry };
-}
-
-async function flush(move = true) {
+// Store pending edits with a single write, issued synchronously so it still goes
+// out while the popup is closing. Resolves to false if the edits aren't stored.
+function save() {
   clearTimeout(saveTimer);
   saveTimer = null;
-  if (!editing) return;
-  if (move) await relocate();
-  await putSite(editing.host, editing.entries);
+  const session = editing;
+  if (session?.dirty) {
+    session.dirty = false;
+    session.saving = saveNote(session.entry).then((ok) => {
+      if (!ok) session.dirty = true; // retry on the next save
+      return ok;
+    });
+  }
+  return session ? session.saving : Promise.resolve(true);
 }
 
-// Repair entries filed under a different site than their url points to
-// (left behind by editing the url before entries moved with it).
-async function migrate() {
-  const all = await chrome.storage.sync.get(null);
-  const moves = {};
-  for (const key of Object.keys(all).filter((k) => k.startsWith(PREFIX))) {
-    const host = key.slice(PREFIX.length);
-    for (const e of all[key]) {
-      const h = hostOf(normalizeUrl(e.url));
-      if (h && h !== host) {
-        if (!moves[host]) moves[host] = [];
-        moves[host].push({ e, h });
-      }
-    }
-  }
-  for (const [host, list] of Object.entries(moves)) {
-    const moved = new Set(list.map((m) => m.e.id));
-    await putSite(host, (all[PREFIX + host]).filter((e) => !moved.has(e.id)));
-    for (const { e, h } of list) {
-      const target = await getSite(h);
-      target.unshift({ ...e, url: normalizeUrl(e.url) });
-      await putSite(h, target);
-    }
-  }
+// Once the url is finished, tidy it and file the note under its site.
+function finishUrl() {
+  Object.assign(editing.entry, withSite(editing.entry));
+  $("f-url").value = editing.entry.url;
 }
 
 for (const f of FIELDS) {
@@ -199,14 +236,18 @@ for (const f of FIELDS) {
     scheduleSave();
   });
 }
-// Leaving the url field (or pressing Enter) finalises it and files it under its site.
-$("f-url").addEventListener("change", () => flush());
+// Leaving the url field (or pressing Enter) finalises it.
+$("f-url").addEventListener("change", () => {
+  finishUrl();
+  save();
+});
 
 $("relink").addEventListener("click", async () => {
   editing.entry.url = currentUrl;
   $("f-url").value = currentUrl || "";
   touch();
-  await flush();
+  finishUrl();
+  await save();
 });
 
 $("delete").addEventListener("click", () => {
@@ -218,43 +259,49 @@ $("delete").addEventListener("click", () => {
 $("confirmNo").addEventListener("click", () => $("confirm").classList.add("hidden"));
 $("confirmYes").addEventListener("click", async () => {
   $("confirm").classList.add("hidden");
-  editing.entries = editing.entries.filter((e) => e.id !== editing.entry.id);
-  await flush();
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  const { dirty } = editing;
+  editing.dirty = false; // closing the popup now must not save the note again
+  if (!(await deleteNote(editing.entry.id))) {
+    editing.dirty = dirty;
+    return;
+  }
   editing = null;
   showList();
 });
 
 $("back").addEventListener("click", async () => {
-  // A new entry left completely empty is discarded rather than saved.
-  if (editing && isEmpty(editing.entry)) {
-    editing.entries = editing.entries.filter((e) => e.id !== editing.entry.id);
+  if (editing.isNew && isEmpty(editing.entry)) {
+    // A new entry left completely empty is discarded rather than saved.
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    if (!(await deleteNote(editing.entry.id))) return;
+  } else {
+    finishUrl();
+    if (!(await save())) return; // keep the text on screen if it isn't stored
   }
-  await flush();
   editing = null;
   showList();
 });
 
-$("add").addEventListener("click", async () => {
-  const entries = await getSite(currentHost);
-  const entry = {
+$("add").addEventListener("click", () => {
+  // Not saved until something is typed; Back discards it if left empty.
+  openEditor({
     id: crypto.randomUUID(),
+    host: currentHost,
     title: "", episode: "", time: "",
     url: currentUrl,
     updated: Date.now()
-  };
-  entries.unshift(entry);
-  // Not saved until something is typed; Back discards it if left empty.
-  editing = { host: currentHost, entries, entry };
-  $("listView").classList.add("hidden");
-  $("editView").classList.remove("hidden");
-  for (const f of FIELDS) $("f-" + f).value = entry[f] || "";
-  $("f-title").focus();
+  }, true);
 });
 
-// Flush pending edits if the popup closes mid-typing (only non-empty entries).
-window.addEventListener("blur", () => {
-  if (editing && saveTimer && !isEmpty(editing.entry)) flush();
-});
+// Store pending edits if the popup closes mid-typing (except empty new entries).
+function saveOnClose() {
+  if (editing && !(editing.isNew && isEmpty(editing.entry))) save();
+}
+window.addEventListener("blur", saveOnClose);
+window.addEventListener("pagehide", saveOnClose);
 
 (async function init() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -271,11 +318,11 @@ window.addEventListener("blur", () => {
   // If this site is already bookmarked, jump straight to its editor: prefer the
   // entry with the same URL, otherwise the most recently updated one for the site.
   if (currentHost) {
-    const entries = await getSite(currentHost);
+    const entries = (await loadNotes()).filter((e) => e.host === currentHost);
     const sameUrl = (a, b) => !!a && !!b && a.split("#")[0] === b.split("#")[0];
     const match = entries.find((e) => sameUrl(e.url, currentUrl))
       || [...entries].sort((a, b) => (b.updated || 0) - (a.updated || 0))[0];
-    if (match) return openEditor(currentHost, match.id);
+    if (match) return openEditor(match);
   }
   showList();
 })();
