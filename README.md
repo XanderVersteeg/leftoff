@@ -9,9 +9,13 @@ A small browser extension (Manifest V3) for keeping quick, per-site notes so you
 3. Click **Load unpacked** and select the project folder.
 4. Optionally pin Leftoff to the toolbar.
 
+### Updating
+
+Pull or download the latest version into the same folder, then click the reload icon on Leftoff at `chrome://extensions`. Avoid removing and re-adding the extension, as that can delete your saved notes.
+
 ## Usage
 
-Open Leftoff by clicking its toolbar icon or pressing **Alt+N** (the shortcut can be changed at `chrome://extensions/shortcuts`).
+Open Leftoff by clicking its toolbar icon or pressing **Alt+N** (the shortcut can be changed at `chrome://extensions/shortcuts`). It opens as a small popup that closes when you click elsewhere on the page.
 
 ### Adding a note
 
@@ -28,14 +32,14 @@ A new note left completely empty is discarded when you go back.
 
 ### Picking up where you left off
 
-- The list shows your notes grouped by website, with the current site first and the rest alphabetical. Within a site, the most recently updated note comes first.
+- The list shows your notes grouped by website, with the current site first and the rest ordered by most recently updated. Within a site, the most recently updated note comes first.
 - Click a note to open its saved URL in a new tab.
 - Click the **✎** button on a note to edit it.
 - If the site you're on already has notes, Leftoff opens straight to the matching note's editor. It prefers the note with the same URL, otherwise the most recently updated one for that site. Press **← Back** to see the full list.
 
 ### Editing a note
 
-- **Link this page** replaces the note's URL with the current tab's URL. This is handy for saving the exact episode or chapter page. It's the copy icon next to the URL field, and is disabled on pages that can't be linked (like `chrome://` pages).
+- **Update URL** (the refresh icon next to the URL field) replaces the note's URL with the current tab's URL. This is handy for saving the exact episode or chapter page. It's disabled on pages that can't be linked (like `chrome://` pages).
 - Editing the URL to a different site moves the note to that site's group.
 - **Delete** removes the note after a confirmation.
 
