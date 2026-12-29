@@ -20,13 +20,13 @@ Open Leftoff by clicking its toolbar icon or pressing **Alt+N** (the shortcut ca
 ### Adding a note
 
 1. Go to the site where you're watching or reading something.
-2. Open Leftoff and press **+ Add**.
+2. Open Leftoff and press **Add**.
 3. Fill in any of the fields:
    - **Title**: the show, film or book. Prefilled with the page's title.
    - **Progress**: where you are, e.g. `S2E05` or `p. 112`.
    - **Time**: the timestamp, e.g. `00:42:10`.
    - **URL**: prefilled with the current page.
-4. Press **← Back** when you're done. Changes save automatically as you type.
+4. Press **Notes** at the top when you're done. Changes save automatically as you type.
 
 The prefilled title is enough to save the note. To discard a new note, clear its text and go back.
 
@@ -35,8 +35,8 @@ The prefilled title is enough to save the note. To discard a new note, clear its
 - The list shows your notes grouped by website, with the current site first and the rest ordered by most recently updated. Within a site, the most recently updated note comes first.
 - Search by title or site with the box above the list.
 - Click a note to open its saved URL in a new tab.
-- Click the **✎** button on a note to edit it.
-- Leftoff opens straight to a note's editor if the note has the same URL as the page you're on, or if it's the only unfinished note for that site. Otherwise you see the list. Press **← Back** to see the full list.
+- Click the pencil on a note to edit it.
+- Leftoff opens straight to a note's editor if the note has the same URL as the page you're on, or if it's the only unfinished note for that site. Otherwise you see the list. Press **Notes** to see the full list.
 
 ### Editing a note
 
@@ -52,7 +52,7 @@ The prefilled title is enough to save the note. To discard a new note, clear its
 ### Notes
 
 - Notes are kept per website, and `www.` is ignored, so `www.example.com` and `example.com` share a group.
-- Adding a note only works on regular `http(s)` pages. On other pages (such as `chrome://` pages), **+ Add** is disabled.
+- Adding a note only works on regular `http(s)` pages. On other pages (such as `chrome://` pages), **Add** is disabled.
 
 ## Backup
 

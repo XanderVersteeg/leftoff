@@ -11,71 +11,61 @@
   <!-- List view: the default when the popup opens -->
   <section id="listView">
     <header>
-      <strong class="app-title">Leftoff</strong>
-      <button type="button" id="backup" class="ghost" title="Export or import your notes">Backup</button>
-      <button type="button" id="add" class="primary small" title="Add a note for the current site">+ Add</button>
+      <strong class="brand"><img src="icons/icon48.png" width="24" height="24" alt="">Leftoff</strong>
+      <button type="button" id="backup" class="quiet" title="Export or import your notes">Backup</button>
+      <button type="button" id="add" class="primary" title="Add a note for the current site">Add</button>
     </header>
     <input type="search" id="search" class="hidden" placeholder="Search title or site" aria-label="Search notes by title or site" spellcheck="false">
     <div id="list"></div>
   </section>
 
-  <!-- Editor view: shown after pressing + Add or the edit button on an entry -->
+  <!-- Editor view: shown after pressing Add or the edit button on an entry -->
   <section id="editView" class="hidden">
     <header>
-      <button type="button" id="back" class="ghost" title="Back to list">← Back</button>
-      <button type="button" id="delete" class="ghost danger" title="Delete this note">Delete</button>
+      <button type="button" id="back" class="quiet push" title="Back to list"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>Notes</button>
+      <button type="button" id="delete" class="quiet danger" title="Delete this note">Delete</button>
     </header>
-    <div class="entry">
-      <div class="row first">
-        <label>Title<input id="f-title" placeholder="Show, film or book" spellcheck="false"></label>
-      </div>
-      <div class="row">
-        <div class="field">
-          <label>Progress<input id="f-episode" placeholder="S2E05 or p. 112" spellcheck="false"></label>
+    <div class="editor">
+      <label>Title<input id="f-title" placeholder="Show, film or book" spellcheck="false"></label>
+      <div class="places">
+        <div class="place">
+          <div class="place-value">
+            <label>Progress<input id="f-episode" placeholder="S2E05 or p. 112" spellcheck="false"></label>
+          </div>
           <div class="steps" role="group" aria-label="Change progress">
-            <button type="button" id="prev" class="ghost" title="Previous episode or page (clears the time)" aria-label="Previous episode or page">−1</button>
-            <button type="button" id="next" class="ghost" title="Next episode or page (clears the time)" aria-label="Next episode or page">+1</button>
-            <button type="button" id="nextSeason" class="ghost wide" title="First episode of the next season (clears the time)" aria-label="Next season">Season +</button>
+            <button type="button" id="prev" title="Previous episode or page (clears the time)" aria-label="Previous episode or page">−1</button>
+            <button type="button" id="next" title="Next episode or page (clears the time)" aria-label="Next episode or page">+1</button>
+            <button type="button" id="nextSeason" class="wide" title="First episode of the next season (clears the time)" aria-label="Next season">Season +</button>
           </div>
         </div>
-        <div class="field">
-          <div class="with-button">
+        <div class="place">
+          <div class="place-value">
             <label>Time<input id="f-time" placeholder="00:42:10" spellcheck="false"></label>
-            <button type="button" id="videoTime" class="ghost icon" title="Use the video's current time"
-              aria-label="Use the video's current time">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="9"></circle>
-                <polyline points="12 7 12 12 15 14"></polyline>
-              </svg>
+            <button type="button" id="videoTime" class="icon" title="Use the video's current time" aria-label="Use the video's current time">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
             </button>
           </div>
           <div class="steps" role="group" aria-label="Change time">
-            <button type="button" id="timeBack" class="ghost" title="Back 1 minute" aria-label="Back 1 minute">−1m</button>
-            <button type="button" id="timeForward" class="ghost" title="Forward 1 minute" aria-label="Forward 1 minute">+1m</button>
-            <button type="button" id="timeForward10" class="ghost" title="Forward 10 minutes" aria-label="Forward 10 minutes">+10m</button>
-            <button type="button" id="timeClear" class="ghost" title="Clear the time" aria-label="Clear the time">✕</button>
+            <button type="button" id="timeBack" title="Back 1 minute" aria-label="Back 1 minute">−1m</button>
+            <button type="button" id="timeForward" title="Forward 1 minute" aria-label="Forward 1 minute">+1m</button>
+            <button type="button" id="timeForward10" title="Forward 10 minutes" aria-label="Forward 10 minutes">+10m</button>
+            <button type="button" id="timeClear" title="Clear the time" aria-label="Clear the time"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
           </div>
         </div>
       </div>
       <div id="timeError" class="error" role="alert"></div>
       <div id="allowPlayers" class="allow hidden" role="alert">
         <p>No video found on the page itself. The player may come from another site, which Leftoff needs your permission to read.</p>
-        <button type="button" id="allow" class="ghost">Allow reading players…</button>
+        <button type="button" id="allow" class="outline">Allow reading players…</button>
       </div>
-      <div class="row bottom">
+      <div class="link">
         <label>URL<input id="f-url" placeholder="https://…" spellcheck="false"></label>
-        <button type="button" id="relink" class="ghost icon" title="Update URL"
-          aria-label="Update URL">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 12a9 9 0 1 1-3-6.7"></path>
-            <polyline points="21 3 21 9 15 9"></polyline>
-          </svg>
+        <button type="button" id="relink" class="icon quiet" title="Update URL to the current page" aria-label="Update URL to the current page">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"></path><path d="M21 3v6h-6"></path></svg>
         </button>
       </div>
       <div id="urlError" class="error" role="alert"></div>
-      <label class="check"><input type="checkbox" id="f-finished"> Finished</label>
+      <label class="switch">Finished<input type="checkbox" role="switch" id="f-finished"></label>
     </div>
   </section>
 
@@ -83,8 +73,8 @@
     <div class="confirm-box">
       <div id="confirmText">Delete this note?</div>
       <div class="confirm-actions">
-        <button type="button" id="confirmNo" class="ghost">Cancel</button>
-        <button type="button" id="confirmYes" class="ghost danger">Delete</button>
+        <button type="button" id="confirmNo" class="outline">Cancel</button>
+        <button type="button" id="confirmYes" class="primary">Delete</button>
       </div>
     </div>
   </div>
@@ -93,7 +83,7 @@
     <span id="status" class="error" role="status"></span>
     <div id="undoBar" class="undo hidden">
       <span id="undoText" role="status"></span>
-      <button type="button" id="undo" class="ghost">Undo</button>
+      <button type="button" id="undo">Undo</button>
     </div>
   </footer>
   <script src="storage.js"></script>

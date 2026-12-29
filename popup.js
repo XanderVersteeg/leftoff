@@ -75,6 +75,18 @@ async function showList() {
   renderList();
 }
 
+const icon = (path, size) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"></path></svg>`;
+const PENCIL = icon("M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", 15);
+const CHEVRON = icon("M9 6l6 6-6 6", 14);
+
+function div(className, text) {
+  const node = document.createElement("div");
+  node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
 function renderList() {
   const query = $("search").value.trim().toLowerCase();
   const matches = notes.filter((e) =>
@@ -87,7 +99,7 @@ function renderList() {
   if (matches.length === 0) {
     list.innerHTML = notes.length > 0
       ? '<p class="muted empty">No notes match your search.</p>'
-      : '<p class="muted empty">No notes yet. Press <b>+ Add</b> on a site you\'re watching.</p>';
+      : '<p class="muted empty">No notes yet. Press <b>Add</b> on a site you\'re watching or reading.</p>';
     return;
   }
 
@@ -98,8 +110,8 @@ function renderList() {
   // Finished notes are folded away, but a search always shows its matches.
   const open = showFinished || !!query;
   const toggle = document.createElement("button");
-  toggle.className = "ghost finished-toggle";
-  toggle.textContent = `${open ? "▾" : "▸"} Finished (${finished.length})`;
+  toggle.className = "finished-toggle";
+  toggle.innerHTML = `${CHEVRON}Finished (${finished.length})`;
   toggle.setAttribute("aria-expanded", String(open));
   toggle.disabled = !!query;
   toggle.addEventListener("click", () => {
@@ -109,8 +121,7 @@ function renderList() {
   });
   list.appendChild(toggle);
   if (open) {
-    const section = document.createElement("div");
-    section.className = "finished";
+    const section = div("finished");
     renderGroups(section, finished);
     list.appendChild(section);
   }
@@ -129,16 +140,16 @@ function renderGroups(parent, shown) {
     .sort((a, b) => (a === currentHost ? -1 : b === currentHost ? 1 : latest(b) - latest(a)));
 
   for (const host of hosts) {
-    const section = document.createElement("div");
-    section.className = "group";
+    const here = host === currentHost && !!host;
+    const section = div(here && !parent.classList.contains("finished") ? "group here" : "group");
     const heading = document.createElement("h2");
     heading.className = "group-title";
-    heading.textContent = host || "Other";
-    section.appendChild(heading);
+    heading.textContent = here ? `On this site, ${host}` : host || "Other";
+    const items = div("items");
+    section.append(heading, items);
     const entries = groups.get(host).sort((a, b) => (b.updated || 0) - (a.updated || 0));
     for (const e of entries) {
-      const item = document.createElement("div");
-      item.className = "item";
+      const item = div("item");
 
       const linkable = !!hostOf(e.url); // only http(s) links can be opened
       const main = document.createElement(linkable ? "a" : "div");
@@ -151,23 +162,26 @@ function renderGroups(parent, shown) {
           chrome.tabs.create({ url: e.url });
         });
       }
-      const name = document.createElement("div");
-      name.className = "item-title";
-      name.textContent = e.title || "Untitled";
-      const meta = document.createElement("div");
-      meta.className = "item-meta muted";
-      meta.textContent = [e.episode, e.time].filter(Boolean).join(" · ") || formatDate(e.updated);
-      main.append(name, meta);
+      const text = div("item-text");
+      text.append(div("item-title", e.title || "Untitled"), div("item-date", formatDate(e.updated)));
+      main.append(text);
+      if (e.episode || e.time) {
+        const place = div("item-place");
+        // Without an episode or page, the time is the place.
+        place.append(div("item-episode", e.episode || e.time));
+        if (e.episode && e.time) place.append(div("item-time", e.time));
+        main.append(place);
+      }
 
       const edit = document.createElement("button");
-      edit.className = "ghost icon";
+      edit.className = "icon";
       edit.title = "Edit";
       edit.setAttribute("aria-label", "Edit " + (e.title || "Untitled"));
-      edit.textContent = "✎";
+      edit.innerHTML = PENCIL;
       edit.addEventListener("click", () => openEditor(e));
 
       item.append(main, edit);
-      section.appendChild(item);
+      items.appendChild(item);
     }
     parent.appendChild(section);
   }
