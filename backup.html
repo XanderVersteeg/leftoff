@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+  <link rel="icon" href="icons/icon32.png">
+  <title>Leftoff backup</title>
+</head>
+
+<body class="page">
+  <h1>Leftoff backup</h1>
+  <section>
+    <h2>Export</h2>
+    <p class="muted">Save all your notes to a file. Do this before removing the extension.</p>
+    <button type="button" id="export" class="primary small">Export notes</button>
+  </section>
+  <section>
+    <h2>Import</h2>
+    <p class="muted">Add the notes from an exported file. Your current notes stay; if a note exists in both, the most recently updated one is kept.</p>
+    <button type="button" id="import" class="primary small">Choose file…</button>
+    <input type="file" id="file" class="hidden" accept=".json,application/json">
+  </section>
+  <div id="result" role="status"></div>
+  <div id="status" class="error" role="alert"></div>
+  <script src="storage.js"></script>
+  <script src="backup.js"></script>
+</body>
+
+</html>

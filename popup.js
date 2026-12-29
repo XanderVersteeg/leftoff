@@ -1,35 +1,16 @@
-// Leftoff — per-website episode/timestamp notes.
-// Storage: chrome.storage.sync, one key per note:
-//   "note:<id>" -> {id, host, title, episode, time, url, updated}
-// Older versions kept one array per site under "site:<hostname>"; see migrate().
+// The popup: the list of notes and the editor. Storage lives in storage.js.
 
-const PREFIX = "note:";
-const LEGACY_PREFIX = "site:";
 const FIELDS = ["title", "episode", "time", "url"];
-const $ = (id) => document.getElementById(id);
 
 let currentHost = null;   // host of the active tab (null on chrome:// pages etc.)
+let currentTabId = null;
 let currentUrl = null;
 let currentTitle = "";    // title of the active tab, used to prefill new notes
 let editing = null;       // { entry, isNew, dirty, saving } while the editor is open
 let saveTimer = null;
 let notes = [];           // what the list view shows, before searching
+let showFinished = false; // whether the finished notes are unfolded
 let deleted = null;       // the last deleted note, while it can be undone
-
-function hostOf(url) {
-  try {
-    const u = new URL(url);
-    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
-    return u.hostname.replace(/^www\./, "");
-  } catch {
-    return null;
-  }
-}
-
-// Errors stay visible until the next successful save or delete.
-function setStatus(text) {
-  $("status").textContent = text;
-}
 
 function formatDate(ts) {
   if (!ts) return "";
@@ -84,95 +65,6 @@ function stepTime(text, delta) {
   return `${pad(Math.floor(minutes / 60), m[1]?.length || 1)}:${pad(minutes % 60)}:${pad(total % 60)}`;
 }
 
-function normalizeUrl(url) {
-  const s = (url || "").trim();
-  if (!s) return "";
-  // "example.com:8080" is a host with a port, not a scheme.
-  const hasScheme = /^[a-z][a-z0-9+.-]*:(?!\d+([/?#]|$))/i.test(s);
-  return hasScheme ? s : "https://" + s;
-}
-
-// A note belongs to the site its url points to; the stored host is only a
-// fallback for notes without a usable url.
-function withSite(note) {
-  const url = normalizeUrl(note.url);
-  return { ...note, url, host: hostOf(url) || note.host };
-}
-
-// Notes still in the old per-site format, keyed by id.
-function legacyNotes(all, key) {
-  const host = key.slice(LEGACY_PREFIX.length);
-  return all[key].map((e, i) => ({ ...e, id: e.id || `${host}-${i}`, host }));
-}
-const legacyKeys = (all) => Object.keys(all).filter((k) => k.startsWith(LEGACY_PREFIX));
-const isNewer = (a, b) => !b || (a.updated || 0) > (b.updated || 0);
-
-async function loadNotes() {
-  const all = await chrome.storage.sync.get(null);
-  const notes = new Map();
-  for (const key of Object.keys(all)) {
-    if (key.startsWith(PREFIX)) notes.set(all[key].id, all[key]);
-  }
-  // Only present if migrating them failed; they must stay visible.
-  for (const key of legacyKeys(all)) {
-    for (const e of legacyNotes(all, key)) {
-      if (isNewer(e, notes.get(e.id))) notes.set(e.id, e);
-    }
-  }
-  return [...notes.values()].map(withSite);
-}
-
-// Both return whether the change was stored, so callers never discard a note
-// (or the text in the editor) on the strength of a failed write.
-async function saveNote(note) {
-  try {
-    await chrome.storage.sync.set({ [PREFIX + note.id]: note });
-    setStatus("");
-    return true;
-  } catch (e) {
-    setStatus("Save failed: " + e.message);
-    return false;
-  }
-}
-
-async function deleteNote(id) {
-  try {
-    const all = await chrome.storage.sync.get(null);
-    for (const key of legacyKeys(all)) {
-      const entries = legacyNotes(all, key);
-      const rest = entries.filter((e) => e.id !== id);
-      if (rest.length < entries.length) await chrome.storage.sync.set({ [key]: rest });
-    }
-    await chrome.storage.sync.remove(PREFIX + id);
-    setStatus("");
-    return true;
-  } catch (e) {
-    setStatus("Delete failed: " + e.message);
-    return false;
-  }
-}
-
-// Convert per-site arrays to one key per note. The old copy is removed only
-// after the new ones are stored, so a failure at any point loses nothing and
-// the next open tries again.
-async function migrate() {
-  const all = await chrome.storage.sync.get(null);
-  for (const key of legacyKeys(all)) {
-    const items = {};
-    for (const e of legacyNotes(all, key)) {
-      const k = PREFIX + e.id;
-      if (isNewer(e, items[k] || all[k])) items[k] = withSite(e);
-    }
-    try {
-      if (Object.keys(items).length) await chrome.storage.sync.set(items);
-      Object.assign(all, items);
-      await chrome.storage.sync.remove(key);
-    } catch (e) {
-      setStatus("Could not update stored notes: " + e.message);
-    }
-  }
-}
-
 // ---------- List view ----------
 
 async function showList() {
@@ -189,27 +81,52 @@ function renderList() {
     [e.title, e.host].some((s) => (s || "").toLowerCase().includes(query)));
   $("search").classList.toggle("hidden", notes.length === 0);
 
+  const list = $("list");
+  list.innerHTML = "";
+
+  if (matches.length === 0) {
+    list.innerHTML = notes.length > 0
+      ? '<p class="muted empty">No notes match your search.</p>'
+      : '<p class="muted empty">No notes yet. Press <b>+ Add</b> on a site you\'re watching.</p>';
+    return;
+  }
+
+  const finished = matches.filter((e) => e.finished);
+  renderGroups(list, matches.filter((e) => !e.finished));
+  if (finished.length === 0) return;
+
+  // Finished notes are folded away, but a search always shows its matches.
+  const open = showFinished || !!query;
+  const toggle = document.createElement("button");
+  toggle.className = "ghost finished-toggle";
+  toggle.textContent = `${open ? "▾" : "▸"} Finished (${finished.length})`;
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.disabled = !!query;
+  toggle.addEventListener("click", () => {
+    showFinished = !showFinished;
+    renderList();
+    list.querySelector(".finished-toggle").focus();
+  });
+  list.appendChild(toggle);
+  if (open) {
+    const section = document.createElement("div");
+    section.className = "finished";
+    renderGroups(section, finished);
+    list.appendChild(section);
+  }
+}
+
+function renderGroups(parent, shown) {
   const groups = new Map();
-  for (const note of matches) {
+  for (const note of shown) {
     if (!groups.has(note.host)) groups.set(note.host, []);
     groups.get(note.host).push(note);
   }
-  const list = $("list");
-  list.innerHTML = "";
 
   // Current site first, then the rest by most recently updated.
   const latest = (h) => Math.max(0, ...groups.get(h).map((e) => e.updated || 0));
   const hosts = [...groups.keys()]
     .sort((a, b) => (a === currentHost ? -1 : b === currentHost ? 1 : latest(b) - latest(a)));
-
-  if (notes.length > 0 && hosts.length === 0) {
-    list.innerHTML = '<p class="muted empty">No notes match your search.</p>';
-    return;
-  }
-  if (hosts.length === 0) {
-    list.innerHTML = '<p class="muted empty">No notes yet. Press <b>+ Add</b> on a site you\'re watching.</p>';
-    return;
-  }
 
   for (const host of hosts) {
     const section = document.createElement("div");
@@ -252,9 +169,11 @@ function renderList() {
       item.append(main, edit);
       section.appendChild(item);
     }
-    list.appendChild(section);
+    parent.appendChild(section);
   }
 }
+
+$("backup").addEventListener("click", () => chrome.tabs.create({ url: "backup.html" }));
 
 $("search").addEventListener("input", renderList);
 $("search").addEventListener("keydown", (ev) => {
@@ -286,6 +205,8 @@ function openEditor(entry, isNew = false) {
   $("listView").classList.add("hidden");
   $("editView").classList.remove("hidden");
   for (const f of FIELDS) $("f-" + f).value = entry[f] || "";
+  $("f-finished").checked = !!entry.finished;
+  clearTimeMessages();
   checkUrl();
   checkSteps();
   $("f-title").focus();
@@ -366,6 +287,84 @@ $("f-url").addEventListener("change", () => {
   save();
 });
 
+$("f-finished").addEventListener("change", (ev) => {
+  editing.entry.finished = ev.target.checked;
+  touch();
+  save();
+});
+
+// Runs inside every frame of the page: reports the position in seconds of the
+// video being watched, if any. Prefers one that's playing, then the largest.
+function reportVideo(request) {
+  const area = (v) => v.clientWidth * v.clientHeight;
+  const [video] = [...document.querySelectorAll("video")]
+    .filter((v) => v.currentTime > 0)
+    .sort((a, b) => a.paused - b.paused || area(b) - area(a));
+  if (!video) return;
+  chrome.runtime.sendMessage({ request, time: video.currentTime, paused: video.paused, area: area(video) })
+    .catch(() => {}); // the popup was closed
+}
+
+async function videoTime() {
+  // Frames report by themselves, because executeScript only answers once all of
+  // them have: one that's stuck (common on streaming sites) would block the rest.
+  const request = crypto.randomUUID();
+  const found = [];
+  const collect = (message) => { if (message?.request === request) found.push(message); };
+  chrome.runtime.onMessage.addListener(collect);
+  try {
+    await Promise.race([
+      // Frames Leftoff has no access to are skipped.
+      chrome.scripting.executeScript({
+        target: { tabId: currentTabId, allFrames: true },
+        injectImmediately: true, // don't wait for frames that never finish loading
+        func: reportVideo,
+        args: [request]
+      }),
+      new Promise((resolve) => setTimeout(resolve, 1500))
+    ]);
+    // Let reports that are still on their way arrive.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  } catch {
+    // Pages extensions may not touch, such as the Web Store.
+  } finally {
+    chrome.runtime.onMessage.removeListener(collect);
+  }
+  found.sort((a, b) => a.paused - b.paused || b.area - a.area);
+  return found.length ? found[0].time : null;
+}
+
+function clearTimeMessages() {
+  $("timeError").textContent = "";
+  $("allowPlayers").classList.add("hidden");
+}
+
+async function useVideoTime() {
+  clearTimeMessages();
+  if (!chrome.scripting) {
+    // The popup's files are newer than the manifest the browser has loaded.
+    $("timeError").textContent = "Leftoff was updated. Click its reload icon on the extensions page to finish.";
+    return;
+  }
+  const session = editing;
+  const seconds = await videoTime();
+  const canReadPlayers = seconds !== null || await chrome.permissions.contains(PLAYER_ACCESS);
+  if (editing !== session) return; // the editor was closed or reopened meanwhile
+  if (seconds === null) {
+    if (canReadPlayers) $("timeError").textContent = "No started video found on this page.";
+    else $("allowPlayers").classList.remove("hidden");
+    return;
+  }
+  editing.entry.time = stepTime("00:00", Math.floor(seconds));
+  $("f-time").value = editing.entry.time;
+  checkSteps();
+  touch();
+  save();
+}
+$("videoTime").addEventListener("click", useVideoTime);
+$("allow").addEventListener("click", () => chrome.tabs.create({ url: "allow.html" }));
+$("f-time").addEventListener("input", clearTimeMessages);
+
 $("f-episode").addEventListener("input", checkSteps);
 $("f-time").addEventListener("input", checkSteps);
 for (const [id, [field, step]] of Object.entries(STEPS)) {
@@ -375,6 +374,7 @@ for (const [id, [field, step]] of Object.entries(STEPS)) {
     if (field === "episode") entry.time = ""; // it belongs to the other episode
     $("f-episode").value = entry.episode || "";
     $("f-time").value = entry.time || "";
+    clearTimeMessages();
     checkSteps();
     touch();
     scheduleSave();
@@ -453,6 +453,7 @@ window.addEventListener("pagehide", save);
 
 (async function init() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  currentTabId = tab?.id ?? null;
   currentUrl = tab?.url || null;
   currentTitle = tab?.title || "";
   currentHost = currentUrl ? hostOf(currentUrl) : null;
@@ -460,17 +461,20 @@ window.addEventListener("pagehide", save);
   if (!currentHost) {
     $("add").disabled = true;
     $("relink").disabled = true; // nothing linkable on chrome:// and similar pages
+    $("videoTime").disabled = true;
   }
 
   await migrate();
 
   // Jump straight to the editor if it's clear which note is meant: the one for
-  // this exact page, or the only one for this site. Otherwise show the list.
+  // this exact page, or the only unfinished one for this site. Otherwise show
+  // the list.
   if (currentHost) {
     const entries = (await loadNotes()).filter((e) => e.host === currentHost);
     const sameUrl = (a, b) => !!a && !!b && a.split("#")[0] === b.split("#")[0];
-    const match = entries.find((e) => sameUrl(e.url, currentUrl))
-      || (entries.length === 1 ? entries[0] : null);
+    const active = entries.filter((e) => !e.finished);
+    const match = [...active, ...entries].find((e) => sameUrl(e.url, currentUrl))
+      || (active.length === 1 ? active[0] : null);
     if (match) return openEditor(match);
   }
   showList();

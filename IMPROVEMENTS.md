@@ -41,9 +41,9 @@ Ordered by priority. Ticked items are done; their "Problem" text describes the o
 
 ## 4. New features
 
-- [ ] **Export and import** notes as a JSON file, so removing the extension doesn't mean losing them.
-- [ ] **Read the time from the video** with a "use current time" button. This needs the `scripting` permission and won't work with every embedded player.
-- [ ] **Mark notes as finished** and hide them from the main list.
+- [x] **Export and import** notes as a JSON file, so removing the extension doesn't mean losing them.
+- [x] **Read the time from the video** with a "use current time" button. This needs the `scripting` permission and won't work with every embedded player.
+- [x] **Mark notes as finished** and hide them from the main list.
 
 ## 5. Project upkeep
 

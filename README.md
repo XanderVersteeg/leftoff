@@ -11,7 +11,7 @@ A small browser extension (Manifest V3) for keeping quick, per-site notes so you
 
 ### Updating
 
-Pull or download the latest version into the same folder, then click the reload icon on Leftoff at `chrome://extensions`. Avoid removing and re-adding the extension, as that can delete your saved notes.
+Pull or download the latest version into the same folder, then click the reload icon on Leftoff at `chrome://extensions`. Avoid removing and re-adding the extension, as that can delete your saved notes. If you have to, [export them](#backup) first.
 
 ## Usage
 
@@ -36,12 +36,14 @@ The prefilled title is enough to save the note. To discard a new note, clear its
 - Search by title or site with the box above the list.
 - Click a note to open its saved URL in a new tab.
 - Click the **✎** button on a note to edit it.
-- Leftoff opens straight to a note's editor if the note has the same URL as the page you're on, or if it's the only note for that site. Otherwise you see the list. Press **← Back** to see the full list.
+- Leftoff opens straight to a note's editor if the note has the same URL as the page you're on, or if it's the only unfinished note for that site. Otherwise you see the list. Press **← Back** to see the full list.
 
 ### Editing a note
 
 - The buttons under **Progress** go back or forward one episode or page (**−1**, **+1**) or to the first episode of the next season (**Season +**, so `S4E12` becomes `S5E01`). They also clear the time.
 - The buttons under **Time** move it back or forward (**−1m**, **+1m**, **+10m**) or clear it (**✕**).
+- The **clock button** next to the time fills in the current time of the video on the page. Many streaming sites embed their player from another site. Leftoff then asks for permission to read it, which you only have to give once.
+- Tick **Finished** to move a note out of the main list. Finished notes are folded away at the bottom of the list, and still show up in searches.
 - Buttons that don't apply to what you've typed are disabled.
 - **Update URL** (the refresh icon next to the URL field) replaces the note's URL with the current tab's URL. This is handy for saving the exact episode or chapter page. It's disabled on pages that can't be linked (like `chrome://` pages).
 - Editing the URL to a different site moves the note to that site's group.
@@ -52,6 +54,13 @@ The prefilled title is enough to save the note. To discard a new note, clear its
 - Notes are kept per website, and `www.` is ignored, so `www.example.com` and `example.com` share a group.
 - Adding a note only works on regular `http(s)` pages. On other pages (such as `chrome://` pages), **+ Add** is disabled.
 
+## Backup
+
+Press **Backup** above the list to open the backup page.
+
+- **Export notes** saves all your notes to a JSON file.
+- **Choose file…** imports an exported file. Your current notes stay; if a note exists in both, the most recently updated one is kept.
+
 ## Storage and permissions
 
 Notes are stored with `chrome.storage.sync`, so they follow you across devices where you're signed in to the browser. Browser sync storage has size limits, which is plenty for text notes.
@@ -60,5 +69,7 @@ Notes are stored with `chrome.storage.sync`, so they follow you across devices w
 | ----------- | --------------------------------------------------------- |
 | `storage`   | Save your notes.                                          |
 | `activeTab` | Read the URL and title of the current tab to prefill and link notes. |
+| `scripting` | Read the video's current time, only when you press the clock button. |
+| Access to all sites (optional) | Read the time from players embedded from another site. Only asked for when you need it, and you can take it back under **Details** > **Site access** at `chrome://extensions`. |
 
 Nothing is sent to any server.

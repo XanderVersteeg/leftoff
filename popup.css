@@ -92,11 +92,30 @@ button.danger { color: var(--danger); }
 .confirm-actions button { padding: 3px 10px; }
 #relink { display: flex; align-items: center; padding: 6px; }
 .error { color: var(--danger); font-size: 11px; overflow-wrap: anywhere; }
-#urlError:not(:empty) { margin-top: 4px; }
+#urlError:not(:empty), #timeError:not(:empty) { margin-top: 4px; }
 footer { position: sticky; bottom: 0; background: var(--bg); }
 #status:not(:empty) { display: block; padding: 6px 0; }
 #search { margin-bottom: 8px; }
 .field { flex: 1; min-width: 0; }
+.field label { display: block; }
+.allow { margin-top: 6px; font-size: 11px; }
+.allow p { margin: 0 0 4px; }
+.with-button { display: flex; align-items: flex-end; gap: 4px; }
+.with-button label { min-width: 0; }
+.with-button input { display: block; height: 29px; }
+.with-button button { height: 29px; padding: 0 6px; display: inline-flex; align-items: center; }
+#f-episode { display: block; height: 29px; }
+.check { display: flex; align-items: center; gap: 6px; width: fit-content; margin-top: 8px; font-size: 12px; cursor: pointer; }
+.check input { width: auto; margin: 0; }
+.finished-toggle { width: 100%; margin-top: 8px; text-align: left; color: var(--muted); }
+.finished { margin-top: 8px; }
+.finished .item-title { font-weight: 400; color: var(--muted); }
+body.page { width: auto; max-width: 480px; margin: 40px auto; font-size: 14px; }
+.page h1 { font-size: 20px; margin: 0 0 16px; }
+.page h2 { font-size: 15px; margin: 0; }
+.page section { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; }
+.page section p { margin: 4px 0 12px; }
+.page #status, .page #result { font-size: 14px; }
 .steps { display: flex; gap: 3px; margin-top: 4px; }
 .steps button { flex: 1 1 0; padding: 2px 0; font-size: 11px; white-space: nowrap; }
 .steps button.wide { flex-grow: 2; }
@@ -105,7 +124,7 @@ footer { position: sticky; bottom: 0; background: var(--bg); }
 .group:first-child .group-title { margin-top: 0; }
 .undo { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; }
 .undo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.app-title { font-size: 14px; }
+.app-title { font-size: 14px; margin-right: auto; }
 .host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.small { width: auto; padding: 5px 12px; }
 button:disabled { opacity: .45; cursor: default; }
