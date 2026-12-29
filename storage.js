@@ -64,7 +64,7 @@ async function loadNotes() {
   return [...notes.values()].map(withSite);
 }
 
-// Both return whether the change was stored, so callers never discard a note
+// These return whether the change was stored, so callers never discard a note
 // (or the text in the editor) on the strength of a failed write.
 async function saveNote(note) {
   try {
@@ -73,6 +73,19 @@ async function saveNote(note) {
     return true;
   } catch (e) {
     setStatus("Save failed: " + e.message);
+    return false;
+  }
+}
+
+// For a new note that turned out empty. Unlike deleteNote it's a single write,
+// so it still goes out while the popup is closing.
+async function discardNote(id) {
+  try {
+    await chrome.storage.sync.remove(PREFIX + id);
+    setStatus("");
+    return true;
+  } catch (e) {
+    setStatus("Delete failed: " + e.message);
     return false;
   }
 }

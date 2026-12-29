@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { open, note } = require("./helpers");
+const { open, note, wait } = require("./helpers");
 
 const popup = (options) => open("popup.js", options);
 const onSite = { url: "https://a.com/" };
@@ -134,4 +134,66 @@ test("text helpers", async () => {
   assert.equal(fn.cleanTitle("(2) The Wire | WMovies", "wmovies.cc"), "The Wire");
   assert.equal(fn.normalizeUrl("example.com:8080/x"), "https://example.com:8080/x");
   assert.equal(fn.normalizeUrl("chrome://x"), "chrome://x");
+});
+
+test("video time: a small playing ad doesn't beat the paused main video", async () => {
+  const { fn } = await popup({ exports: ["reportVideo", "bestVideo"] });
+  const video = (currentTime, paused, clientWidth, clientHeight) => ({ currentTime, paused, clientWidth, clientHeight });
+  const report = (...videos) => {
+    let sent = null;
+    const run = new Function("document", "chrome", `(${fn.reportVideo})("id")`);
+    run({ querySelectorAll: () => videos }, { runtime: { sendMessage: async (message) => { sent = message; } } });
+    return sent;
+  };
+  const main = video(1473, true, 1280, 720);
+  assert.equal(report(video(4, false, 300, 170), main).time, 1473);
+  assert.equal(report(main, video(9, false, 1280, 720)).time, 9, "the same size: the playing one");
+  assert.equal(report(video(0, false, 1280, 720)), null, "not started");
+  // The same goes for videos in different frames.
+  const ad = { time: 4, paused: false, area: 100 };
+  const show = { time: 1473, paused: true, area: 9000 };
+  assert.equal(fn.bestVideo([ad, show]).time, 1473);
+  assert.equal(fn.bestVideo([]), undefined);
+});
+
+test("opening: finds the note for this exact page", async () => {
+  const opened = async (url, ...urls) => {
+    const store = Object.fromEntries(urls.map((u, i) => ["note:" + i, note(String(i), { title: u, url: u })]));
+    const app = await popup({ url, store });
+    return app.el("listView").classList.contains("hidden") ? app.el("f-title").value : null;
+  };
+  // Some sites keep the page after the #.
+  assert.equal(await opened("https://a.com/#/two", "https://a.com/#/one", "https://a.com/#/two"), "https://a.com/#/two");
+  assert.equal(await opened("https://a.com/#/three", "https://a.com/#/one", "https://a.com/#/two"), null);
+  assert.equal(await opened("https://a.com/x#ep2", "https://a.com/x#ep1", "https://a.com/x#ep2"), "https://a.com/x#ep2");
+  // Otherwise it's only a place on the page.
+  assert.equal(await opened("https://a.com/x#comments", "https://a.com/x", "https://a.com/y"), "https://a.com/x");
+  assert.equal(await opened("https://www.a.com/x", "https://a.com/x", "https://a.com/y"), "https://a.com/x");
+  assert.equal(await opened("https://a.com/x?v=2", "https://a.com/x?v=1", "https://a.com/x?v=2"), "https://a.com/x?v=2");
+});
+
+test("dates: show the year unless it's this year", async () => {
+  const { fn } = await popup({ exports: ["formatDate"] });
+  const year = new Date().getFullYear();
+  assert.match(fn.formatDate(new Date(year - 1, 5, 15).getTime()), new RegExp(String(year - 1)));
+  assert.doesNotMatch(fn.formatDate(new Date(year, 5, 15).getTime()), new RegExp(String(year)));
+});
+
+test("progress: −1 stops at the first episode or page", async () => {
+  const { fn } = await popup({ exports: ["stepProgress"] });
+  assert.equal(fn.stepProgress("S4E02", -1), "S4E01");
+  assert.equal(fn.stepProgress("S4E01", -1), null);
+  assert.equal(fn.stepProgress("p. 1", -1), null);
+  assert.equal(fn.stepProgress("E00", 1), "E01");
+});
+
+test("saving: clearing a new note and closing at once removes it", async () => {
+  const app = await popup(onSite);
+  await app.click("add");
+  app.type("title", "Oops");
+  await wait(350);
+  assert.equal(Object.keys(app.store).length, 1);
+  app.type("title", "");
+  app.window("pagehide");
+  assert.deepEqual(app.store, {}); // without waiting: the popup is gone by now
 });

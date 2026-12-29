@@ -14,8 +14,10 @@ let deleted = null;       // the last deleted note, while it can be undone
 
 function formatDate(ts) {
   if (!ts) return "";
-  return new Date(ts).toLocaleString(undefined, {
-    day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"
+  const date = new Date(ts);
+  const year = date.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
+  return date.toLocaleString(undefined, {
+    day: "numeric", month: "short", year, hour: "2-digit", minute: "2-digit"
   });
 }
 
@@ -34,11 +36,11 @@ function cleanTitle(title, host) {
 }
 
 // Change the episode or page number: "S4E01" -> "S4E02", "3/10" -> "4/10".
-// Returns null if there is no number to change or it would drop below 0.
+// Returns null if there is no number to change or it would drop below 1.
 function stepProgress(text, delta) {
   const re = /\d+(?=\s*(?:\/|of)\s*\d+\D*$)|\d+(?=\D*$)/i;
   const m = (text || "").match(re);
-  if (!m || Number(m[0]) + delta < 0) return null;
+  if (!m || Number(m[0]) + delta < 1) return null;
   return text.replace(re, (n) => String(Number(n) + delta).padStart(n.length, "0"));
 }
 
@@ -246,7 +248,7 @@ function save() {
     session.dirty = false;
     // A new note without any text isn't kept, even if it was stored while typing.
     const discard = session.isNew && isEmpty(session.entry);
-    session.saving = (discard ? deleteNote(session.entry.id) : saveNote(session.entry)).then((ok) => {
+    session.saving = (discard ? discardNote(session.entry.id) : saveNote(session.entry)).then((ok) => {
       if (!ok) session.dirty = true; // retry on the next save
       return ok;
     });
@@ -308,16 +310,21 @@ $("f-finished").addEventListener("change", (ev) => {
 });
 
 // Runs inside every frame of the page: reports the position in seconds of the
-// video being watched, if any. Prefers one that's playing, then the largest.
+// video being watched, if any. That's the largest one, even if it's paused while
+// a small ad plays; of equally large ones, the one that's playing.
 function reportVideo(request) {
   const area = (v) => v.clientWidth * v.clientHeight;
   const [video] = [...document.querySelectorAll("video")]
     .filter((v) => v.currentTime > 0)
-    .sort((a, b) => a.paused - b.paused || area(b) - area(a));
+    .sort((a, b) => area(b) - area(a) || a.paused - b.paused);
   if (!video) return;
   chrome.runtime.sendMessage({ request, time: video.currentTime, paused: video.paused, area: area(video) })
     .catch(() => {}); // the popup was closed
 }
+
+// The same choice between the reports of all frames.
+const bestVideo = (reports) =>
+  [...reports].sort((a, b) => b.area - a.area || a.paused - b.paused)[0];
 
 async function videoTime() {
   // Frames report by themselves, because executeScript only answers once all of
@@ -344,8 +351,7 @@ async function videoTime() {
   } finally {
     chrome.runtime.onMessage.removeListener(collect);
   }
-  found.sort((a, b) => a.paused - b.paused || b.area - a.area);
-  return found.length ? found[0].time : null;
+  return bestVideo(found)?.time ?? null;
 }
 
 function clearTimeMessages() {
@@ -465,6 +471,14 @@ $("add").addEventListener("click", () => {
 window.addEventListener("blur", save);
 window.addEventListener("pagehide", save);
 
+// What identifies a page: not http or https, "www." or a place on the page. Some
+// sites keep the actual page after "#/" or "#!", so that part does count.
+function pageKey(url) {
+  if (!hostOf(url)) return null;
+  const u = new URL(url);
+  return u.host.replace(/^www\./, "") + u.pathname + u.search + (/^#[!/]/.test(u.hash) ? u.hash : "");
+}
+
 (async function init() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   currentTabId = tab?.id ?? null;
@@ -485,9 +499,10 @@ window.addEventListener("pagehide", save);
   // the list.
   if (currentHost) {
     const entries = (await loadNotes()).filter((e) => e.host === currentHost);
-    const sameUrl = (a, b) => !!a && !!b && a.split("#")[0] === b.split("#")[0];
     const active = entries.filter((e) => !e.finished);
-    const match = [...active, ...entries].find((e) => sameUrl(e.url, currentUrl))
+    const candidates = [...active, ...entries];
+    const match = candidates.find((e) => e.url === currentUrl)
+      || candidates.find((e) => pageKey(e.url) === pageKey(currentUrl))
       || (active.length === 1 ? active[0] : null);
     if (match) return openEditor(match);
   }
